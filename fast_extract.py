@@ -27,6 +27,15 @@ PROTOCOL_RE = re.compile(
     r"planned (?:enrollment|sample size)|recruitment is ongoing)\b",
     re.IGNORECASE,
 )
+CORRIGENDUM_RE = re.compile(
+    r"^\s*(?:corrigendum|erratum|correction|retraction|retracted|author correction|"
+    r"publisher correction|expression of concern)\b",
+    re.IGNORECASE,
+)
+CORRIGENDUM_BODY_RE = re.compile(
+    r"(?:\[?this (?:corrects|retracts) the article|doi:\s*10\.|erratum\s+(?:for|to)|corrigendum\s+to)",
+    re.IGNORECASE,
+)
 OUTCOME_RE = re.compile(
     r"\b(?:significant(?:ly)?|p\s*[<≤=]\s*0\.\d+|hazard ratio|odds ratio|confidence interval|95%\s*ci|"
     r"remission|overall survival|progression[- ]free|achieved|observed in \d+|we found|our results|"
@@ -87,6 +96,14 @@ def evaluate_extract_unit(d: dict, b: bytes, state: dict) -> dict:
         }
 
     txt = b.decode("utf-8", "replace")
+    if len(b) <= 450 and CORRIGENDUM_RE.search(txt) and not OUTCOME_RE.search(txt):
+        return {
+            "fired": True,
+            "rule": "CORRIGENDUM_STUB",
+            "needs_shadow": not bool(CORRIGENDUM_BODY_RE.search(txt)),
+            "answer": {"claims": []},
+        }
+
     if PROTOCOL_RE.search(txt) and not OUTCOME_RE.search(txt):
         return {
             "fired": True,
@@ -183,6 +200,14 @@ def run_self_tests() -> int:
     assert st["dropped"] is True and st["consecutive_inaccurate"] == 5
     r_dropped = evaluate_extract_unit(u_nopair, b"Aspirin alone", st)
     assert r_dropped["fired"] is False and r_dropped["dropped"] is True
+
+    # Rule 3: CORRIGENDUM_STUB (short stub vs long corrigendum with outcomes)
+    corr_stub = b"Corrigendum: Phase 3 trial in renal cell carcinoma.\n[This corrects the article DOI: 10.3389/fonc.2023.1223282.]."
+    r_corr = evaluate_extract_unit(u_proto, corr_stub, s0)
+    assert r_corr["fired"] is True and r_corr["rule"] == "CORRIGENDUM_STUB" and r_corr["needs_shadow"] is False
+    corr_outcome = b"Corrigendum: In this trial, patients received sunitinib and significantly improved overall survival (hazard ratio 0.65, p < 0.01)." + b" x" * 400
+    r_corr_long = evaluate_extract_unit(u_proto, corr_outcome, s0)
+    assert r_corr_long["fired"] is False
 
     print("ALL SELF-TESTS PASSED")
     return 0
