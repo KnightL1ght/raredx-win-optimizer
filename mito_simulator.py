@@ -10,6 +10,7 @@ import argparse
 from dataclasses import dataclass
 import json
 import sys
+import time
 
 SCENARIOS = {
     "healthy_baseline": {
@@ -266,6 +267,206 @@ def run_benchmark(scenario_name: str, edges_json_path: str | None = None) -> dic
     return {"scenario": scenario_name, "healthy": healthy, "baseline": base, "ranked": rows}
 
 
+AML_PROFILES: dict[str, dict] = {
+    "normal_hsc": {
+        "label": "Normal HSC",
+        "oxphos_cap": 1.00,
+        "pdh_rate": 0.65,
+        "gln_in": 0.35,
+        "glyc_in": 0.25,
+        "atp5if1": 0.88,
+        "cii_rev_cap": 0.10,
+        "succ_export_cap": 0.15,
+        "bcl2_sens": 0.15,
+    },
+    "aml_gln_mslp": {
+        "label": "AML (Gln mSLP)",
+        "oxphos_cap": 0.95,
+        "pdh_rate": 0.50,
+        "gln_in": 1.45,
+        "glyc_in": 0.14,
+        "atp5if1": 0.10,
+        "cii_rev_cap": 0.55,
+        "succ_export_cap": 2.20,
+        "bcl2_sens": 0.88,
+    },
+    "aml_glycolytic": {
+        "label": "AML (Glycolytic/ANT)",
+        "oxphos_cap": 0.85,
+        "pdh_rate": 0.35,
+        "gln_in": 0.08,
+        "glyc_in": 1.45,
+        "atp5if1": 0.12,
+        "cii_rev_cap": 0.15,
+        "succ_export_cap": 0.20,
+        "bcl2_sens": 0.86,
+    },
+    "aml_hybrid_hypoxic": {
+        "label": "AML (Hypoxic CII-Rev)",
+        "oxphos_cap": 0.65,
+        "pdh_rate": 0.35,
+        "gln_in": 0.85,
+        "glyc_in": 0.85,
+        "atp5if1": 0.11,
+        "cii_rev_cap": 1.15,
+        "succ_export_cap": 1.20,
+        "bcl2_sens": 0.86,
+    },
+}
+
+AML_PERTURBATIONS: dict[str, dict] = {
+    "baseline": {"label": "Baseline", "ven": 0.0, "cb839": 0.0, "twodg": 0.0, "rp_boost": 0.0},
+    "venetoclax": {"label": "Venetoclax", "ven": 1.0, "cb839": 0.0, "twodg": 0.0, "rp_boost": 0.0},
+    "ven_plus_cb839": {"label": "Ven + CB-839 (GLS1i)", "ven": 1.0, "cb839": 1.0, "twodg": 0.0, "rp_boost": 0.0},
+    "ven_plus_2dg": {"label": "Ven + 2-DG (Glyci)", "ven": 1.0, "cb839": 0.0, "twodg": 1.0, "rp_boost": 0.0},
+    "ven_plus_cb839_2dg": {"label": "Ven + CB-839 + 2-DG", "ven": 1.0, "cb839": 1.0, "twodg": 1.0, "rp_boost": 0.0},
+    "ven_plus_ray_peat_core": {"label": "Ven + Ray Peat Core", "ven": 1.0, "cb839": 0.0, "twodg": 0.0, "rp_boost": 1.0},
+}
+
+
+def simulate_aml_ode(
+    profile_key: str,
+    perturb_key: str,
+    steps: int = 240,
+    dt: float = 0.05,
+) -> dict:
+    """3-compartment RK4 ODE simulating SUCL mSLP, reversible CV (ATP5IF1)+ANT, and bidirectional CII."""
+    t0 = time.perf_counter()
+    prof = AML_PROFILES[profile_key]
+    pert = AML_PERTURBATIONS[perturb_key]
+
+    etc_mult = 1.0 - pert["ven"] * (0.82 * prof["bcl2_sens"])
+    gln_mult = 1.0 - 0.96 * pert["cb839"]
+    glyc_mult = (1.0 - 0.90 * pert["twodg"]) * (1.0 - 0.25 * pert["rp_boost"])
+    pdh_mult = 1.0 + 0.45 * pert["rp_boost"]
+    etc_bypass = 0.34 * pert["rp_boost"]
+    atp5if1_eff = min(0.95, prof["atp5if1"] + 0.18 * pert["rp_boost"])
+    if1_gate = max(0.05, 1.0 - atp5if1_eff)
+
+    def fluxes(s: tuple[float, ...]) -> tuple[tuple[float, ...], dict]:
+        akg, succ, fum, nad, dpsi, atp_m, atp_c = s
+        akg = max(0.01, akg)
+        succ = max(0.01, succ)
+        fum = max(0.01, fum)
+        nad = max(0.05, min(1.50, nad))
+        atp_m = max(0.02, atp_m)
+        atp_c = max(0.05, atp_c)
+
+        j_etc_cap = prof["oxphos_cap"] * etc_mult + etc_bypass
+        j_sdh_fwd = 1.15 * prof["oxphos_cap"] * etc_mult * (succ / (succ + 0.30))
+        hypoxia_drive = max(0.0, 0.48 - j_etc_cap) / 0.48
+        j_cii_rev = prof["cii_rev_cap"] * hypoxia_drive * (0.45 + fum / (fum + 0.25)) * (akg / (akg + 0.25))
+
+        j_succ_efflux = prof["succ_export_cap"] * max(0.0, succ - 0.18)
+        prod_inhib = 1.0 - 0.60 * (succ / (succ + 0.90))
+        j_sucl = 1.65 * (akg / (akg + 0.25)) * (nad / (nad + 0.20)) * max(0.15, prod_inhib)
+
+        j_pdh = prof["pdh_rate"] * pdh_mult * (nad / (nad + 0.25))
+        j_etc = j_etc_cap * (0.60 * (nad / (nad + 0.20)) + 0.40 * min(1.3, j_pdh + j_sdh_fwd))
+
+        j_glyc = prof["glyc_in"] * glyc_mult * (1.0 + 0.45 * max(0.0, 3.0 - atp_c) / 3.0)
+        j_lac_ecar = j_glyc * (1.15 - 0.30 * min(1.0, j_etc_cap))
+
+        # Reversible Complex V (ATP5IF1-gated) & reversible ANT
+        dpsi_rev = 135.0
+        j_cv_fwd = 1.80 * max(0.0, dpsi - dpsi_rev) / 18.0
+        j_cv_rev = 1.95 * if1_gate * max(0.0, dpsi_rev - dpsi) / 22.0 * (atp_m / (atp_m + 0.28))
+
+        if dpsi >= 133.0 or atp_m > atp_c * 0.95:
+            j_ant_export = 1.25 * (atp_m / (atp_m + 0.45)) * max(0.0, dpsi - 126.0) / 22.0
+            j_ant_import = 0.0
+        else:
+            j_ant_export = 0.0
+            j_ant_import = 1.85 * (max(0.0, atp_c - 0.55) / (atp_c + 0.55)) * max(0.0, 134.0 - min(134.0, dpsi)) / 24.0
+
+        gln_supply = prof["gln_in"] * gln_mult
+        d_akg = gln_supply + 0.25 * j_pdh * min(1.0, j_etc_cap) - j_sucl - 0.25 * akg
+        d_succ = j_sucl + j_cii_rev - j_sdh_fwd - j_succ_efflux - 0.15 * succ
+        d_fum = j_sdh_fwd + 0.50 * gln_supply * hypoxia_drive - j_cii_rev - 0.35 * fum
+        d_nad = 1.40 * j_etc + 1.35 * j_cii_rev + 0.40 * gln_supply * hypoxia_drive - 0.85 * j_sucl - 0.55 * j_pdh - 0.25 * nad
+        # Target dpsi equilibrium: normoxia ~150 mV; ETC drop pulls toward ~96 mV unless j_cv_rev restores ~125-130 mV
+        dpsi_target = 96.0 + 58.0 * min(1.18, j_etc / 0.72) + 46.0 * min(1.15, j_cv_rev) - 18.0 * j_cv_fwd
+        d_dpsi = 1.8 * (dpsi_target - dpsi)
+        d_atpm = 1.85 * j_sucl + 1.35 * j_cv_fwd + j_ant_import - 1.25 * j_cv_rev - j_ant_export - 0.20 * atp_m
+        d_atpc = 1.45 * j_glyc + j_ant_export - j_ant_import - 0.65 * atp_c
+
+        meta = {
+            "ocr": 85.0 * j_etc,
+            "ecar": 42.0 * j_lac_ecar,
+            "sucl_mslp_atp": j_sucl,
+            "succinate_efflux": j_succ_efflux,
+            "nad_regen_cii": j_cii_rev,
+            "j_cv_fwd": j_cv_fwd,
+            "j_cv_rev": j_cv_rev,
+            "j_sdh_fwd": j_sdh_fwd,
+            "j_ant_export": j_ant_export,
+            "j_ant_import": j_ant_import,
+        }
+        return (d_akg, d_succ, d_fum, d_nad, d_dpsi, d_atpm, d_atpc), meta
+
+    state = (0.60, 0.35, 0.25, 0.85, 148.0, 2.20, 3.00)
+    last_meta: dict = {}
+    for _ in range(steps):
+        k1, last_meta = fluxes(state)
+        s2 = tuple(state[i] + 0.5 * dt * k1[i] for i in range(7))
+        k2, _ = fluxes(s2)
+        s3 = tuple(state[i] + 0.5 * dt * k2[i] for i in range(7))
+        k3, _ = fluxes(s3)
+        s4 = tuple(state[i] + dt * k3[i] for i in range(7))
+        k4, _ = fluxes(s4)
+        state = tuple(
+            max(0.01, state[i] + (dt / 6.0) * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]))
+            for i in range(7)
+        )
+    _, last_meta = fluxes(state)
+
+    dpsi_mv = round(state[4], 1)
+    cv_mode = "reverse_hydrolysis" if last_meta["j_cv_rev"] > last_meta["j_cv_fwd"] + 0.05 else "forward_synth"
+    ant_mode = "import" if last_meta["j_ant_import"] > last_meta["j_ant_export"] + 0.05 else "export"
+    sdh_mode = (
+        "reverse_fumarate_red"
+        if last_meta["nad_regen_cii"] > 0.08 and last_meta["nad_regen_cii"] > 0.5 * max(last_meta["j_sdh_fwd"], 0.05)
+        else "forward_ox"
+    )
+    if dpsi_mv < 115.0:
+        apoptosis_risk = "HIGH"
+    elif dpsi_mv < 123.0:
+        apoptosis_risk = "MODERATE"
+    else:
+        apoptosis_risk = "LOW"
+
+    return {
+        "profile": prof["label"],
+        "profile_key": profile_key,
+        "perturbation": pert["label"],
+        "perturb_key": perturb_key,
+        "ocr": round(last_meta["ocr"], 1),
+        "ecar": round(last_meta["ecar"], 1),
+        "dpsi_mv": dpsi_mv,
+        "atp_mat": round(state[5], 3),
+        "atp_cyt": round(state[6], 3),
+        "sucl_mslp_atp": round(last_meta["sucl_mslp_atp"], 3),
+        "succinate_efflux": round(last_meta["succinate_efflux"], 3),
+        "nad_regen_cii": round(last_meta["nad_regen_cii"], 3),
+        "cv_mode": cv_mode,
+        "ant_mode": ant_mode,
+        "sdh_mode": sdh_mode,
+        "apoptosis_risk": apoptosis_risk,
+        "runtime_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+    }
+
+
+def run_aml_panel() -> dict:
+    """Run full 4x6 AML/HSC vs perturbation 3-compartment RK4 matrix and measure runtime."""
+    t0 = time.perf_counter()
+    rows = []
+    for pkey in AML_PROFILES:
+        for tkey in AML_PERTURBATIONS:
+            rows.append(simulate_aml_ode(pkey, tkey))
+    total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    return {"rows": rows, "total_runtime_ms": total_ms}
+
+
 def run_self_tests() -> int:
     healthy = simulate_state("healthy_baseline", [])
     warburg = simulate_state("warburg_cancer", [])
@@ -277,6 +478,35 @@ def run_self_tests() -> int:
     assert combo["glycolysis_lactate"] < warburg["glycolysis_lactate"]
     ctrl = simulate_state("warburg_cancer", [COMPOUNDS["control_complex1_inhib"]])
     assert ctrl["etc_flow"] < warburg["etc_flow"]
+
+    # 3-compartment AML/HSC ODE tests
+    hsc_base = simulate_aml_ode("normal_hsc", "baseline")
+    hsc_ven = simulate_aml_ode("normal_hsc", "venetoclax")
+    assert hsc_base["cv_mode"] == "forward_synth"
+    assert hsc_ven["cv_mode"] == "forward_synth" and hsc_ven["dpsi_mv"] >= 134.0
+
+    gln_ven = simulate_aml_ode("aml_gln_mslp", "venetoclax")
+    gln_cb = simulate_aml_ode("aml_gln_mslp", "ven_plus_cb839")
+    gln_2dg = simulate_aml_ode("aml_gln_mslp", "ven_plus_2dg")
+    assert gln_ven["cv_mode"] == "reverse_hydrolysis" and gln_ven["dpsi_mv"] >= 120.0
+    assert gln_ven["sucl_mslp_atp"] > 0.2 and gln_ven["succinate_efflux"] > 0.1
+    assert gln_cb["dpsi_mv"] < 115.0 and gln_cb["apoptosis_risk"] == "HIGH"
+    assert gln_2dg["dpsi_mv"] >= 120.0
+
+    gly_ven = simulate_aml_ode("aml_glycolytic", "venetoclax")
+    gly_cb = simulate_aml_ode("aml_glycolytic", "ven_plus_cb839")
+    gly_2dg = simulate_aml_ode("aml_glycolytic", "ven_plus_2dg")
+    assert gly_ven["ant_mode"] == "import" and gly_ven["cv_mode"] == "reverse_hydrolysis"
+    assert gly_ven["dpsi_mv"] >= 120.0 and gly_cb["dpsi_mv"] >= 120.0
+    assert gly_2dg["dpsi_mv"] < 115.0 and gly_2dg["apoptosis_risk"] == "HIGH"
+
+    hyb_ven = simulate_aml_ode("aml_hybrid_hypoxic", "venetoclax")
+    hyb_dual = simulate_aml_ode("aml_hybrid_hypoxic", "ven_plus_cb839_2dg")
+    assert hyb_ven["sdh_mode"] == "reverse_fumarate_red" and hyb_ven["nad_regen_cii"] > 0.1
+    assert hyb_dual["dpsi_mv"] < 115.0 and hyb_dual["apoptosis_risk"] == "HIGH"
+
+    panel = run_aml_panel()
+    assert len(panel["rows"]) == 24 and panel["total_runtime_ms"] < 500.0
     print("ALL SELF-TESTS PASSED")
     return 0
 
@@ -284,6 +514,7 @@ def run_self_tests() -> int:
 def main() -> int:
     p = argparse.ArgumentParser(description="Mitochondrial Bioenergetics & Warburg-Shift Simulator")
     p.add_argument("--scenario", default="warburg_cancer", choices=list(SCENARIOS.keys()))
+    p.add_argument("--aml-ode", action="store_true", help="Run 3-compartment AML/HSC RK4 ODE panel (Seahorse + TMRM)")
     p.add_argument("--edges-json", default=None, help="Optional live edges.json to annotate mapped edge counts")
     p.add_argument("--out-json", default=None)
     p.add_argument("--self-test", action="store_true")
@@ -291,6 +522,24 @@ def main() -> int:
 
     if args.self_test:
         return run_self_tests()
+
+    if args.aml_ode:
+        panel = run_aml_panel()
+        print("# 3-Compartment AML vs. Normal HSC Mitochondrial ODE (Research/Educational Only — NOT Medical Advice)")
+        print(f"- **Matrix:** {len(panel['rows'])} RK4 trajectories (`240` steps, `dt=0.05`, pure Python stdlib)")
+        print(f"- **Total Compute Time:** {panel['total_runtime_ms']:.2f} ms\n")
+        print("| Subtype | Perturbation | OCR | ECAR | ΔΨm (mV) | mSLP ATP | Succ Efflux | CII NAD+ | CV Mode | ANT Mode | SDH Mode | Apoptosis |")
+        print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |")
+        for r in panel["rows"]:
+            print(
+                f"| {r['profile']} | {r['perturbation']} | {r['ocr']:.1f} | {r['ecar']:.1f} | {r['dpsi_mv']:.1f} | "
+                f"{r['sucl_mslp_atp']:.2f} | {r['succinate_efflux']:.2f} | {r['nad_regen_cii']:.2f} | "
+                f"{r['cv_mode']} | {r['ant_mode']} | {r['sdh_mode']} | {r['apoptosis_risk']} |"
+            )
+        if args.out_json:
+            with open(args.out_json, "w", encoding="utf-8") as f:
+                json.dump(panel, f, indent=2)
+        return 0
 
     res = run_benchmark(args.scenario, args.edges_json)
     print("# Mitochondrial Bioenergetics Simulator (Research/Educational Model Only — NOT Medical Advice)")
