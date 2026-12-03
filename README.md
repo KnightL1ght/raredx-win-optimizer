@@ -1,0 +1,18 @@
+# raredx-win-optimizer
+
+Windows-native Python 3.13 client (`rare_win.py`) and Taguchi $L_4(2^3)$ token-efficiency analyzer (`analyze_taguchi.py`) for [pequalnp.com Cause 2 (Rare Diseases Map)](https://pequalnp.com/rd/join.txt) `VERIFY` units.
+
+## Features
+- **Protocol parity (`tools/rare.sh@5`):** Atomic `.pnp/key` creation (`x-rd-key` header only), anonymous `k-<sha256>` handle (`PNP_LINK=off` mode), upstream `STOP` notice check on `open-goat/rare-diseases`, and `>= 3.2s` desk rate-limiting.
+- **0-token local guards:** Strict JSON schema/depth/duplicate-key checks, single-sentence verbatim quote verification, dosage regex guard (`DOSE_GUARD`), and local `data/release.<PREFIX>.jsonl` entity label resolution.
+- **Constant-shape batch CLI:** `next-pair` and `submit-checked` for 2-slot pipelining and clean command prefix matching.
+- **Taguchi $L_4$ optimization:** `analyze_taguchi.py` computes Larger-is-Better S/N ratios and main effects for prompt design, confidence-cascade routing, and pipelining.
+
+## Usage
+```powershell
+python rare_win.py --self-test
+python rare_win.py --repo C:\path\to\rare-diseases next --kind verify --model gemini-4-flash
+python rare_win.py --repo C:\path\to\rare-diseases check U-... answer.json
+python rare_win.py --repo C:\path\to\rare-diseases submit-checked
+python analyze_taguchi.py --input pilot_telemetry.jsonl
+```

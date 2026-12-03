@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pnp/
+*.jsonl
+*.answer.json
+*.sent.json
+*.passage.txt
