@@ -514,6 +514,8 @@ def extract_why(v: object, b: bytes, g: dict | None, allow_non_dose: bool = Fals
             return f"{at}.relation must be one of {', '.join(EX_RELATIONS)}"
         if c["effect"] not in EX_EFFECTS:
             return f"{at}.effect must be one of {', '.join(EX_EFFECTS)}"
+        if c["relation"] in ("modulates", "binds", "associated_with") and c["effect"] == "negative":
+            return f'{at}: "{c["relation"]}" names no direction so effect cannot be negative (use positive, null, or unclear)'
         if c["organism"] not in EX_ORGANISMS:
             return f"{at}.organism must be one of {', '.join(EX_ORGANISMS)}"
         if c["study"] not in EX_STUDIES:
@@ -1777,6 +1779,24 @@ def run_self_tests() -> int:
     doc_lines[250] = "Row 250: combination aspirin + niacinamide tested in leukemia"
     sliced = slice_long_document(doc_lines, ["leukemia", "aspirin"], window_rows=50)
     assert "Row 0:" in sliced and "Row 250:" in sliced and "Row 499:" in sliced and "Row 150:" not in sliced
+
+    mod_txt = "Venetoclax modulated VAMP7 levels in acute myeloid leukemia."
+    mod_b = mod_txt.encode("utf-8")
+    mod_ex = {
+        "claims": [
+            {
+                "subject": "CHEMBL:CHEMBL3137309",
+                "relation": "modulates",
+                "object": "UNIPROT:P51809",
+                "effect": "negative",
+                "organism": "human",
+                "study": "in_vitro",
+                "spans": [{"start": 0, "end": len(mod_b), "quote": mod_txt}],
+            }
+        ]
+    }
+    mod_err = extract_why(mod_ex, mod_b, None)
+    assert mod_err is not None and "cannot be negative" in mod_err
 
     print("ALL SELF-TESTS PASSED")
     return 0
