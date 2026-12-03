@@ -61,6 +61,7 @@ CANCER_KW = (
     "sarcoma", "glioma", "glioblastoma", "myeloma", "tumor", "tumour",
     "neoplasm", "blastoma", "mesothelioma", "adenocarcinoma", "osteosarcoma",
 )
+LEUKEMIA_KW = ("leukemia", "leukaemia", "myelodysplastic")
 
 ID_TO_COMP = {eid: c for c in COMPOUND_CATALOG for eid in c["ids"]}
 
@@ -70,24 +71,43 @@ def is_cancer_name(name: str) -> bool:
     return any(kw in low for kw in CANCER_KW)
 
 
+def is_leukemia_name(name: str) -> bool:
+    low = (name or "").lower()
+    return any(kw in low for kw in LEUKEMIA_KW)
+
+
 def analyze_edges(edges: list[dict]) -> dict:
-    """Map Ray Peat compounds to direct and 2-hop cancer & other-disease edges."""
+    """Map Ray Peat compounds to direct/2-hop cancer & other-disease edges plus leukemia landscape."""
     direct_cancer: dict[tuple[str, str, str, str], int] = defaultdict(int)
     direct_other: dict[tuple[str, str, str, str], int] = defaultdict(int)
     drug_targets: dict[str, set[tuple[str, str, str]]] = defaultdict(set)
     target_diseases: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    leukemia_drugs: dict[tuple[str, str], int] = defaultdict(int)
+    leukemia_genes: dict[tuple[str, str], int] = defaultdict(int)
+    leukemia_subtypes: dict[tuple[str, str], int] = defaultdict(int)
+    rp_leukemia_direct = 0
 
     for e in edges:
         sid = e.get("subject") or ""
         oid = e.get("object") or ""
         if isinstance(sid, dict):
+            sname = sid.get("label") or sid.get("name") or ""
             sid = sid.get("id", "")
+        else:
+            sname = e.get("subject_name") or e.get("subject_label") or sid
         if isinstance(oid, dict):
             oname = oid.get("label") or oid.get("name") or ""
             oid = oid.get("id", "")
         else:
             oname = e.get("object_name") or e.get("object_label") or ""
         pred = (e.get("predicate") or e.get("relation") or "").replace("biolink:", "")
+
+        if oid.startswith(("MONDO:", "ORPHA:")) and is_leukemia_name(oname):
+            leukemia_subtypes[(oid, oname)] += 1
+            if sid.startswith(("UNIPROT:", "HGNC:", "ENSEMBL:")):
+                leukemia_genes[(sid, sname)] += 1
+            else:
+                leukemia_drugs[(sid, sname)] += 1
 
         comp = ID_TO_COMP.get(sid)
         if comp:
@@ -97,6 +117,8 @@ def analyze_edges(edges: list[dict]) -> dict:
                     direct_cancer[row_key] += 1
                 else:
                     direct_other[row_key] += 1
+                if is_leukemia_name(oname):
+                    rp_leukemia_direct += 1
             elif oid.startswith(("UNIPROT:", "HGNC:", "ENSEMBL:")):
                 drug_targets[comp["key"]].add((oid, oname, pred))
 
@@ -105,6 +127,7 @@ def analyze_edges(edges: list[dict]) -> dict:
 
     hop2_cancer: dict[tuple[str, str, str, str, str], int] = defaultdict(int)
     hop2_other: dict[tuple[str, str, str, str, str], int] = defaultdict(int)
+    rp_leukemia_hop2 = 0
     for ckey, tset in drug_targets.items():
         for tid, tname, dpred in tset:
             for did, dname, gpred in target_diseases.get(tid, []):
@@ -113,6 +136,8 @@ def analyze_edges(edges: list[dict]) -> dict:
                     hop2_cancer[k2] += 1
                 else:
                     hop2_other[k2] += 1
+                if is_leukemia_name(dname):
+                    rp_leukemia_hop2 += 1
 
     per_compound: dict[str, dict] = {}
     for c in COMPOUND_CATALOG:
@@ -139,6 +164,16 @@ def analyze_edges(edges: list[dict]) -> dict:
         "hop2_cancer_paths": len(hop2_cancer),
         "hop2_other_paths": len(hop2_other),
         "per_compound": per_compound,
+        "leukemia": {
+            "direct_drug_edges": sum(leukemia_drugs.values()),
+            "direct_gene_edges": sum(leukemia_genes.values()),
+            "unique_subtypes": len(leukemia_subtypes),
+            "top_drugs": sorted(((cnt, sid, nm) for (sid, nm), cnt in leukemia_drugs.items()), reverse=True)[:10],
+            "top_genes": sorted(((cnt, sid, nm) for (sid, nm), cnt in leukemia_genes.items()), reverse=True)[:10],
+            "top_subtypes": sorted(((cnt, oid, nm) for (oid, nm), cnt in leukemia_subtypes.items()), reverse=True)[:10],
+            "rp_direct_edges": rp_leukemia_direct,
+            "rp_hop2_paths": rp_leukemia_hop2,
+        },
     }
 
 
@@ -173,7 +208,20 @@ def render_markdown(res: dict) -> str:
         lines.append(
             f"| {info['label']} | {info['cat']} | `{info['primary_id']}` | {dc_n} | {hc_n} | {do_n} | {ho_n} | {', '.join(top) or '-'} |"
         )
+    leuk = res.get("leukemia") or {}
+    top_drugs = ", ".join(f"{nm or sid} (`{sid}`, {cnt}x)" for cnt, sid, nm in leuk.get("top_drugs", [])[:5]) or "None"
+    top_genes = ", ".join(f"{nm or sid} (`{sid}`, {cnt}x)" for cnt, sid, nm in leuk.get("top_genes", [])[:5]) or "None"
+    top_subs = ", ".join(f"{nm} (`{oid}`, {cnt}x)" for cnt, oid, nm in leuk.get("top_subtypes", [])[:5]) or "None"
     lines.extend([
+        "",
+        "## Leukemia Landscape",
+        f"- **Direct drug -> leukemia edges:** {leuk.get('direct_drug_edges', 0)}",
+        f"- **Direct gene -> leukemia edges:** {leuk.get('direct_gene_edges', 0)}",
+        f"- **Distinct leukemia / MDS entities:** {leuk.get('unique_subtypes', 0)}",
+        f"- **Ray Peat <-> leukemia direct / 2-hop links:** {leuk.get('rp_direct_edges', 0)} / {leuk.get('rp_hop2_paths', 0)}",
+        f"- **Top leukemia drugs:** {top_drugs}",
+        f"- **Top leukemia targets/genes:** {top_genes}",
+        f"- **Top subtypes:** {top_subs}",
         "",
         f"## Unmapped Ray Peat Panel in Pinned ChEMBL ({len(unmapped)} gaps)",
         ", ".join(unmapped) if unmapped else "None",
@@ -188,14 +236,17 @@ def run_self_tests() -> int:
         {"subject": "CHEMBL:CHEMBL516", "predicate": "biolink:affects", "object": "UNIPROT:P05231", "object_name": "IL6"},
         {"subject": "UNIPROT:P05231", "predicate": "biolink:associated_with", "object": "MONDO:0005086", "object_name": "renal cell carcinoma"},
         {"subject": "UNIPROT:P05231", "predicate": "biolink:associated_with", "object": "MONDO:0011429", "object_name": "juvenile idiopathic arthritis"},
+        {"subject": "CHEMBL:CHEMBL941", "subject_name": "imatinib", "predicate": "biolink:treats_or_applied_or_studied_to_treat", "object": "MONDO:0011996", "object_name": "chronic myeloid leukemia"},
     ]
     res = analyze_edges(synth)
     assert res["direct_cancer_edges"] == 1
     assert res["direct_other_edges"] == 1
     assert res["hop2_cancer_paths"] == 1
     assert res["hop2_other_paths"] == 1
+    assert res["leukemia"]["direct_drug_edges"] == 1
     md = render_markdown(res)
     assert "Aspirin" in md and "colorectal cancer" in md and "renal cell carcinoma" in md
+    assert "## Leukemia Landscape" in md and "imatinib" in md
     print("ALL SELF-TESTS PASSED")
     return 0
 
