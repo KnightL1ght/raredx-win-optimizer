@@ -4,8 +4,8 @@ Windows-native Python 3.13 client (`rare_win.py`) and Taguchi $L_4(2^3)$ token-e
 
 ## Features
 - **Protocol parity (`tools/rare.sh@5`):** Atomic `.pnp/key` creation (`x-rd-key` header only), anonymous `k-<sha256>` handle (`PNP_LINK=off` mode), upstream `STOP` notice check on `open-goat/rare-diseases`, and `>= 3.2s` desk rate-limiting.
-- **0-token local guards:** Strict JSON schema/depth/duplicate-key checks, single-sentence verbatim quote verification, dosage regex guard (`DOSE_GUARD`), and local `data/release.<PREFIX>.jsonl` entity label resolution.
-- **Constant-shape batch CLI:** `next-pair` and `submit-checked` for 2-slot pipelining and clean command prefix matching.
+- **0-token local guards:** Strict JSON schema/depth/duplicate-key checks, single-sentence verbatim quote verification, dosage regex guard (`DOSE_GUARD`), local `data/release.<PREFIX>.jsonl` entity label resolution, and `scan_prompt_injection` (imperative override, embedded URL, shell command, and repetition-anomaly pre-scanner).
+- **Constant-shape batch CLI:** `next-pair`, `submit-checked`, and `drop-expired` for 2-slot pipelining, lease cleanup, and clean command prefix matching.
 - **Taguchi $L_4$ optimization:** `analyze_taguchi.py` computes Larger-is-Better S/N ratios and main effects for prompt design, confidence-cascade routing, and pipelining.
 
 ## Usage
