@@ -442,7 +442,10 @@ def desk_request(
     headers: dict[str, str] | None = None,
 ) -> tuple[int, bytes]:
     rate_limit_wait(raredx_dir)
-    req_headers = {"x-rd-key": key, "User-Agent": f"rare-win/{RARE_TOOL}"}
+    req_headers = {
+        "x-rd-key": key,
+        "User-Agent": f"raredx-win-optimizer (+https://github.com/KnightL1ght/raredx-win-optimizer) {RARE_TOOL}",
+    }
     if headers:
         req_headers.update(headers)
     req = urllib.request.Request(url, data=body, headers=req_headers, method=method)
