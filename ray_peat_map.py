@@ -56,6 +56,78 @@ COMPOUND_CATALOG: list[dict] = [
     {"key": "selenium", "cat": "Minerals", "ids": ["CHEMBL:CHEMBL1200680"], "label": "Selenium Disulfide"},
 ]
 
+DEFAULT_DATA_DIR = r"C:\Users\Andrei\.gemini\antigravity\scratch\rare-diseases\data"
+AML_IDS = {"MONDO:0018874"}
+APL_IDS = {"MONDO:0012883"}
+
+# Curated mitochondrial, glutamine, TCA/mSLP, OXPHOS/CV/ANT, redox, and apoptotic regulators
+# Mapping: entity_id -> (symbol, pathway_group, ode_twin_axis)
+MITO_GLUTAMINE_GENES: dict[str, tuple[str, str, str]] = {
+    "UNIPROT:P48735": ("IDH2", "glutamine_mslp_tca", "Mitochondrial NADP+ IDH2 <-> alpha-KG / SUCL mSLP"),
+    "UNIPROT:O75874": ("IDH1", "glutamine_mslp_tca", "Cytosolic IDH1 <-> alpha-KG / 2-HG redox pool"),
+    "UNIPROT:O94925": ("GLS", "glutamine_mslp_tca", "Glutaminase (CB-839 target -> Gln->Glu->alpha-KG)"),
+    "UNIPROT:P00367": ("GLUD1", "glutamine_mslp_tca", "Glutamate dehydrogenase -> alpha-KG entry"),
+    "UNIPROT:P53597": ("SUCLG1", "glutamine_mslp_tca", "SUCL alpha subunit (matrix SLP ATP)"),
+    "UNIPROT:Q96I99": ("SUCLG2", "glutamine_mslp_tca", "SUCL GTP beta subunit (matrix SLP)"),
+    "UNIPROT:Q9P2R7": ("SUCLA2", "glutamine_mslp_tca", "SUCL ATP beta subunit (matrix SLP)"),
+    "UNIPROT:Q02218": ("OGDH", "glutamine_mslp_tca", "alpha-KGDH (feeds SUCL mSLP, consumes NAD+)"),
+    "UNIPROT:Q15758": ("SLC1A5", "glutamine_mslp_tca", "ASCT2 glutamine importer"),
+    "UNIPROT:P31040": ("SDHA", "etc_oxphos_cv_ant", "Complex II flavoprotein (fwd/rev fumarate reduction)"),
+    "UNIPROT:P21912": ("SDHB", "etc_oxphos_cv_ant", "Complex II Fe-S subunit"),
+    "UNIPROT:Q99643": ("SDHC", "etc_oxphos_cv_ant", "Complex II membrane anchor"),
+    "UNIPROT:O14521": ("SDHD", "etc_oxphos_cv_ant", "Complex II membrane anchor"),
+    "UNIPROT:Q9UII2": ("ATP5IF1", "etc_oxphos_cv_ant", "IF1 endogenous blocker of reverse CV hydrolysis"),
+    "UNIPROT:P12235": ("SLC25A4", "etc_oxphos_cv_ant", "ANT1 mitochondrial ATP/ADP translocase"),
+    "UNIPROT:P05141": ("SLC25A5", "etc_oxphos_cv_ant", "ANT2 glycolytic ATP importer -> reverse CV"),
+    "UNIPROT:P12236": ("SLC25A6", "etc_oxphos_cv_ant", "ANT3 mitochondrial ATP/ADP translocase"),
+    "UNIPROT:P99999": ("CYCS", "etc_oxphos_cv_ant", "Cytochrome c (Complex III->IV & apoptosome)"),
+    "UNIPROT:P25874": ("UCP1", "etc_oxphos_cv_ant", "Mitochondrial uncoupling protein 1 (dPsi relief)"),
+    "UNIPROT:P49675": ("STAR", "etc_oxphos_cv_ant", "StAR mitochondrial cholesterol transporter -> pregnenolone"),
+    "UNIPROT:P08559": ("PDHA1", "etc_oxphos_cv_ant", "PDH E1 alpha (glucose->acetyl-CoA OXPHOS entry)"),
+    "UNIPROT:P10415": ("BCL2", "mito_apoptosis_bcl2", "BCL-2 (Venetoclax target; OXPHOS/LSC survival)"),
+    "UNIPROT:Q07820": ("MCL1", "mito_apoptosis_bcl2", "MCL-1 (Venetoclax resistance / mito outer membrane)"),
+    "UNIPROT:Q07817": ("BCL2L1", "mito_apoptosis_bcl2", "BCL-XL (mito anti-apoptotic buffer)"),
+    "UNIPROT:Q16548": ("BCL2A1", "mito_apoptosis_bcl2", "BCL2A1/BFL1 (AML Venetoclax resistance)"),
+    "UNIPROT:P04637": ("TP53", "mito_apoptosis_bcl2", "p53 (TIGAR/SCO2/BAX mitochondrial apoptosis)"),
+    "UNIPROT:P42345": ("MTOR", "nutrient_sensing_metabolic", "mTOR (Gln anaplerosis, OXPHOS, glycolysis hub)"),
+    "UNIPROT:P54646": ("PRKAA2", "nutrient_sensing_metabolic", "AMPK alpha-2 (metformin/OXPHOS stress sensor)"),
+    "UNIPROT:Q9UNQ0": ("ABCG2", "nutrient_sensing_metabolic", "BCRP efflux pump (drug & porphyrin/heme transport)"),
+    "UNIPROT:P31749": ("AKT1", "nutrient_sensing_metabolic", "AKT1 (Warburg/HK2 glycolytic survival drive)"),
+    "UNIPROT:Q14145": ("KEAP1", "redox_gsh_ros", "KEAP1/NRF2 redox sensor -> GSH/SLC7A11/Gln demand"),
+    "UNIPROT:P10768": ("ESD", "redox_gsh_ros", "S-formylglutathione hydrolase (GSH redox detox)"),
+    "UNIPROT:P36969": ("GPX4", "redox_gsh_ros", "Glutathione peroxidase 4 (ferroptosis/lipid ROS)"),
+    "UNIPROT:P48506": ("GCLC", "redox_gsh_ros", "Glutamate-cysteine ligase (GSH synthesis from Glu)"),
+    "UNIPROT:Q16881": ("TXNRD1", "redox_gsh_ros", "Thioredoxin reductase 1 (auranofin ROS target)"),
+    "UNIPROT:Q9UPY5": ("SLC7A11", "redox_gsh_ros", "xCT cystine/glutamate antiporter (Gln->Glu drain)"),
+    "UNIPROT:P09601": ("HMOX1", "redox_gsh_ros", "Heme oxygenase 1 (oxidative stress / Fe-heme)"),
+    "UNIPROT:Q12778": ("FOXO1", "nutrient_sensing_metabolic", "FOXO1 (metabolic/OXPHOS transcriptional switch)"),
+}
+
+# Metabolic / mitochondrial / bioenergetic drugs or metabolites relevant to AML/APL/leukemia
+MITO_GLUTAMINE_DRUGS: dict[str, tuple[str, str, str]] = {
+    "CHEMBL:CHEMBL3137309": ("venetoclax", "mito_apoptosis_bcl2", "BCL-2 inhibitor -> collapses LSC OXPHOS / ETC"),
+    "CHEMBL:CHEMBL5483015": ("arsenic trioxide", "redox_gsh_ros", "Mitochondrial ROS/GSH/PML-RARA + Complex/thioredoxin stress"),
+    "CHEMBL:CHEMBL165": ("resveratrol", "nutrient_sensing_metabolic", "SIRT1/AMPK/PGC-1a + HMOX1/FOXO1/KCNMA1 modulator"),
+    "CHEMBL:CHEMBL112570": ("cholesterol", "etc_oxphos_cv_ant", "StAR mitochondrial substrate -> pregnenolone/progesterone"),
+    "CHEMBL:CHEMBL550348": ("deferasirox", "redox_gsh_ros", "Iron chelator (Fe-S ETC cluster & Fenton ROS depletion)"),
+    "CHEMBL:CHEMBL109": ("valproic acid", "etc_oxphos_cv_ant", "Branched-chain FA / HDACi (modulates beta-ox & CoA)"),
+    "CHEMBL:CHEMBL1431": ("metformin", "etc_oxphos_cv_ant", "Complex I mild inhibitor / AMPK / mTOR suppressor"),
+    "CHEMBL:CHEMBL288441": ("gallic acid", "redox_gsh_ros", "Polyphenol redox / ABCG2 modulator"),
+    "CHEMBL:CHEMBL27": ("propranolol", "nutrient_sensing_metabolic", "Beta-blocker / mTOR & lipolysis suppressor"),
+    "CHEMBL:CHEMBL140": ("curcumin", "redox_gsh_ros", "TP53/NF-kB/ROS bioenergetic modulator"),
+    "CHEMBL:CHEMBL50": ("quercetin", "redox_gsh_ros", "Flavonoid TP53 / mitochondrial redox modulator"),
+    "CHEMBL:CHEMBL413": ("sirolimus", "nutrient_sensing_metabolic", "mTORC1 inhibitor (suppresses Warburg/anabolic flux)"),
+    "CHEMBL:CHEMBL1908360": ("everolimus", "nutrient_sensing_metabolic", "mTORC1 inhibitor"),
+}
+
+# Chemical/pathway relatives of COMPOUND_CATALOG (distinct from exact catalog ID matches!)
+RAY_PEAT_RELATED_FAMILIES: dict[str, tuple[str, str]] = {
+    "CHEMBL:CHEMBL38": ("Retinol (Vit A) / Retinoid family", "tretinoin (ATRA) — active retinoic acid metabolite"),
+    "UNIPROT:P10276": ("Retinol (Vit A) / Retinoid receptor axis", "RARA nuclear receptor"),
+    "UNIPROT:P13631": ("Retinol (Vit A) / Retinoid receptor axis", "RARG nuclear receptor"),
+    "CHEMBL:CHEMBL112570": ("Pregnenolone / Progesterone / DHEA precursor", "cholesterol (StAR mito steroid precursor)"),
+}
+
 CANCER_KW = (
     "cancer", "carcinoma", "leukemia", "leukaemia", "lymphoma", "melanoma",
     "sarcoma", "glioma", "glioblastoma", "myeloma", "tumor", "tumour",
@@ -64,6 +136,31 @@ CANCER_KW = (
 LEUKEMIA_KW = ("leukemia", "leukaemia", "myelodysplastic")
 
 ID_TO_COMP = {eid: c for c in COMPOUND_CATALOG for eid in c["ids"]}
+
+
+def load_release_labels(data_dir: str | None) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Load canonical labels and synonyms from pinned release.*.jsonl if available (0 LLM tokens)."""
+    labels: dict[str, str] = {}
+    syns: dict[str, list[str]] = {}
+    if not data_dir or not os.path.isdir(data_dir):
+        return labels, syns
+    for fn in sorted(os.listdir(data_dir)):
+        if not (fn.startswith("release.") and fn.endswith(".jsonl")):
+            continue
+        path = os.path.join(data_dir, fn)
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                for raw_ln in f:
+                    if not raw_ln.strip():
+                        continue
+                    row = json.loads(raw_ln)
+                    eid = row.get("id")
+                    if eid:
+                        labels[eid] = row.get("label") or ""
+                        syns[eid] = row.get("synonyms") or []
+        except Exception:
+            continue
+    return labels, syns
 
 
 def is_cancer_name(name: str) -> bool:
@@ -229,6 +326,258 @@ def render_markdown(res: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _edge_nodes(e: dict, labels: dict[str, str] | None = None) -> tuple[str, str, str, str, str]:
+    """Normalize (subject_id, subject_name, pred, object_id, object_name) from an edges.json record."""
+    lbl_map = labels or {}
+    sid_raw = e.get("subject") or ""
+    oid_raw = e.get("object") or ""
+    if isinstance(sid_raw, dict):
+        sid = sid_raw.get("id", "")
+        sname = sid_raw.get("label") or sid_raw.get("name") or lbl_map.get(sid, "") or sid
+    else:
+        sid = sid_raw
+        sname = e.get("subject_name") or e.get("subject_label") or lbl_map.get(sid, "") or sid
+    if isinstance(oid_raw, dict):
+        oid = oid_raw.get("id", "")
+        oname = oid_raw.get("label") or oid_raw.get("name") or lbl_map.get(oid, "") or oid
+    else:
+        oid = oid_raw
+        oname = e.get("object_name") or e.get("object_label") or lbl_map.get(oid, "") or oid
+    pred = (e.get("predicate") or e.get("relation") or "").replace("biolink:", "")
+    return sid, sname, pred, oid, oname
+
+
+def mine_leukemia_subgraph(edges: list[dict], data_dir: str | None = None) -> dict:
+    """Mine AML, APL, and all leukemia edges against Ray Peat compounds and mitochondrial/glutamine targets."""
+    labels, _ = load_release_labels(data_dir)
+    disease_counts: dict[tuple[str, str], int] = defaultdict(int)
+    aml_apl_drugs: dict[tuple[str, str], dict] = {}
+    aml_apl_genes: dict[tuple[str, str], dict] = {}
+    all_leuk_drugs: dict[tuple[str, str], int] = defaultdict(int)
+    all_leuk_genes: dict[tuple[str, str], int] = defaultdict(int)
+    gene_to_leuk: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    drug_to_target: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    target_to_drug: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+
+    rp_direct_leuk: list[dict] = []
+    rp_family_hits: dict[tuple[str, str, str], dict] = {}
+
+    for e in edges:
+        sid, sname, pred, oid, oname = _edge_nodes(e, labels)
+        is_target = oid.startswith(("UNIPROT:", "HGNC:", "ENSEMBL:"))
+        is_gene_subj = sid.startswith(("UNIPROT:", "HGNC:", "ENSEMBL:"))
+
+        if is_target and not sid.startswith(("MONDO:", "ORPHA:")):
+            drug_to_target[sid].append((oid, oname, pred))
+            target_to_drug[oid].append((sid, sname, pred))
+
+        if not (oid.startswith(("MONDO:", "ORPHA:")) and is_leukemia_name(oname)):
+            continue
+
+        disease_counts[(oid, oname)] += 1
+        if is_gene_subj:
+            all_leuk_genes[(sid, sname)] += 1
+            gene_to_leuk[sid].append((oid, oname, pred))
+        else:
+            all_leuk_drugs[(sid, sname)] += 1
+
+        comp = ID_TO_COMP.get(sid)
+        if comp:
+            rp_direct_leuk.append({
+                "compound": comp["label"],
+                "subject": sid,
+                "predicate": pred,
+                "disease_id": oid,
+                "disease": oname,
+            })
+
+        if oid in AML_IDS or oid in APL_IDS:
+            cohort = "AML" if oid in AML_IDS else "APL"
+            if sid in RAY_PEAT_RELATED_FAMILIES:
+                fam, desc = RAY_PEAT_RELATED_FAMILIES[sid]
+                fkey = (sid, fam, oid)
+                rec = rp_family_hits.setdefault(fkey, {
+                    "id": sid, "name": sname, "family": fam, "note": desc,
+                    "disease_id": oid, "disease": oname, "edges": 0, "predicates": [],
+                })
+                rec["edges"] += 1
+                if pred not in rec["predicates"]:
+                    rec["predicates"].append(pred)
+
+            bucket = aml_apl_genes if is_gene_subj else aml_apl_drugs
+            entry = bucket.setdefault((sid, sname), {
+                "id": sid, "name": sname, "aml_edges": 0, "apl_edges": 0, "predicates": [],
+            })
+            if cohort == "AML":
+                entry["aml_edges"] += 1
+            else:
+                entry["apl_edges"] += 1
+            if pred not in entry["predicates"]:
+                entry["predicates"].append(pred)
+
+    # Exact Ray Peat 2-hop -> any leukemia
+    rp_hop2_leuk: list[dict] = []
+    seen_rp2: set[tuple[str, str, str]] = set()
+    for c in COMPOUND_CATALOG:
+        for cid in c["ids"]:
+            for tid, tname, qp in drug_to_target.get(cid, []):
+                for did, dname, qg in gene_to_leuk.get(tid, []):
+                    k2 = (c["key"], tid, did)
+                    if k2 not in seen_rp2:
+                        seen_rp2.add(k2)
+                        rp_hop2_leuk.append({
+                            "compound": c["label"],
+                            "drug_id": cid,
+                            "target_id": tid,
+                            "target": tname,
+                            "drug_pred": qp,
+                            "disease_id": did,
+                            "disease": dname,
+                            "gene_pred": qg,
+                        })
+
+    # Mitochondrial/Glutamine gene hits in AML/APL + incoming drugs across whole map
+    mito_gene_hits: list[dict] = []
+    mito_gene_other_leuk: list[dict] = []
+    for gid, (sym, cat, axis) in MITO_GLUTAMINE_GENES.items():
+        leuk_links = gene_to_leuk.get(gid, [])
+        aml_n = sum(1 for did, _, _ in leuk_links if did in AML_IDS)
+        apl_n = sum(1 for did, _, _ in leuk_links if did in APL_IDS)
+        other_leuk_n = len(leuk_links) - aml_n - apl_n
+        drugs_all = sorted({f"{snm or sid} ({p})" for sid, snm, p in target_to_drug.get(gid, [])})
+        rec = {
+            "id": gid,
+            "symbol": sym,
+            "category": cat,
+            "ode_twin_axis": axis,
+            "aml_edges": aml_n,
+            "apl_edges": apl_n,
+            "other_leuk_edges": other_leuk_n,
+            "incoming_modulators_count": len(target_to_drug.get(gid, [])),
+            "incoming_modulators": drugs_all[:12],
+        }
+        if aml_n + apl_n > 0:
+            mito_gene_hits.append(rec)
+        elif other_leuk_n > 0 or target_to_drug.get(gid):
+            mito_gene_other_leuk.append(rec)
+
+    mito_gene_hits.sort(key=lambda r: (-(r["aml_edges"] + r["apl_edges"]), -r["incoming_modulators_count"], r["symbol"]))
+    mito_gene_other_leuk.sort(key=lambda r: (-r["other_leuk_edges"], -r["incoming_modulators_count"], r["symbol"]))
+
+    # Mitochondrial/bioenergetic drug hits directly on AML/APL OR 2-hop via gene -> AML/APL
+    aml_apl_target_ids = {k[0] for k in aml_apl_genes}
+    mito_drug_hits: list[dict] = []
+    for did, (dlabel, cat, mech) in MITO_GLUTAMINE_DRUGS.items():
+        direct_aml = sum(1 for (eid, _), info in aml_apl_drugs.items() if eid == did and info["aml_edges"] > 0 for _ in range(info["aml_edges"]))
+        direct_apl = sum(1 for (eid, _), info in aml_apl_drugs.items() if eid == did and info["apl_edges"] > 0 for _ in range(info["apl_edges"]))
+        bridges = sorted({
+            f"{tname} ({tid}) -> {'AML/APL'}"
+            for tid, tname, _ in drug_to_target.get(did, [])
+            if tid in aml_apl_target_ids
+        })
+        all_targets = sorted({f"{tname}" for _, tname, _ in drug_to_target.get(did, [])})
+        if direct_aml + direct_apl > 0 or bridges:
+            mito_drug_hits.append({
+                "id": did,
+                "name": dlabel,
+                "category": cat,
+                "ode_mechanism": mech,
+                "aml_edges": direct_aml,
+                "apl_edges": direct_apl,
+                "hop2_aml_apl_bridges": bridges,
+                "all_targets_in_map": all_targets[:8],
+            })
+    mito_drug_hits.sort(key=lambda r: (-(r["aml_edges"] + r["apl_edges"]), -len(r["hop2_aml_apl_bridges"]), r["name"]))
+
+    # Twin coverage gaps: ODE axes with 0 AML/APL edges
+    twin_gaps = [
+        {"id": gid, "symbol": sym, "category": cat, "ode_twin_axis": axis}
+        for gid, (sym, cat, axis) in MITO_GLUTAMINE_GENES.items()
+        if not any(d in AML_IDS or d in APL_IDS for d, _, _ in gene_to_leuk.get(gid, []))
+    ]
+
+    aml_total = sum(cnt for (did, _), cnt in disease_counts.items() if did in AML_IDS)
+    apl_total = sum(cnt for (did, _), cnt in disease_counts.items() if did in APL_IDS)
+    return {
+        "total_edges": len(edges),
+        "leukemia_total_edges": sum(disease_counts.values()),
+        "aml_edges": aml_total,
+        "apl_edges": apl_total,
+        "aml_apl_combined_edges": aml_total + apl_total,
+        "unique_aml_apl_drugs": len(aml_apl_drugs),
+        "unique_aml_apl_genes": len(aml_apl_genes),
+        "unique_leukemia_diseases": len(disease_counts),
+        "top_diseases": sorted(((cnt, did, dnm) for (did, dnm), cnt in disease_counts.items()), reverse=True),
+        "rp_direct_leukemia": rp_direct_leuk,
+        "rp_hop2_leukemia": rp_hop2_leuk,
+        "rp_related_family_hits": sorted(rp_family_hits.values(), key=lambda r: -r["edges"]),
+        "mito_gene_aml_apl_hits": mito_gene_hits,
+        "mito_gene_other_leuk_or_map": mito_gene_other_leuk,
+        "mito_drug_aml_apl_hits": mito_drug_hits,
+        "twin_zero_edge_gaps": twin_gaps,
+    }
+
+
+def render_leukemia_markdown(res: dict) -> str:
+    """Render concise markdown report of the AML/APL & leukemia mitochondrial/Ray Peat mining run."""
+    lines = [
+        "# Leukemia Subgraph Mining: Ray Peat & Mitochondrial/Glutamine Twin Filter",
+        "> Research & knowledge-graph analysis only. Not medical advice.",
+        "",
+        f"- **Live `edges.json` scanned:** {res['total_edges']} total agreed edges",
+        f"- **All Leukemia / MDS edges:** {res['leukemia_total_edges']} across {res['unique_leukemia_diseases']} disease entities",
+        f"- **AML (`MONDO:0018874`) + APL (`MONDO:0012883`):** {res['aml_edges']} AML + {res['apl_edges']} APL = **{res['aml_apl_combined_edges']} edges** ({res['unique_aml_apl_drugs']} drugs, {res['unique_aml_apl_genes']} genes/targets)",
+        f"- **Exact `COMPOUND_CATALOG` Ray Peat -> Leukemia:** {len(res['rp_direct_leukemia'])} direct / {len(res['rp_hop2_leukemia'])} 2-hop paths",
+        f"- **Ray Peat Related Bioenergetic Families in AML/APL:** {len(res['rp_related_family_hits'])} entries",
+        "",
+        "## 1. Ray Peat Bioenergetic Relatives in AML / APL",
+        "| Entity | ID | AML/APL Disease | Edges | Family Link |",
+        "| --- | --- | --- | ---: | --- |",
+    ]
+    for r in res["rp_related_family_hits"]:
+        lines.append(f"| {r['name']} | `{r['id']}` | {r['disease']} | {r['edges']} | {r['family']} ({r['note']}) |")
+
+    lines.extend([
+        "",
+        "## 2. Mitochondrial / Glutamine / Redox Targets Direct in AML & APL",
+        "| Gene | ID | Category | AML | APL | Incoming Map Modulators | ODE Twin Axis |",
+        "| --- | --- | --- | ---: | ---: | --- | --- |",
+    ])
+    for g in res["mito_gene_aml_apl_hits"]:
+        mods = ", ".join(g["incoming_modulators"][:4]) or "0 in map"
+        lines.append(
+            f"| {g['symbol']} | `{g['id']}` | {g['category']} | {g['aml_edges']} | {g['apl_edges']} | {mods} ({g['incoming_modulators_count']}) | {g['ode_twin_axis']} |"
+        )
+
+    lines.extend([
+        "",
+        "## 3. Mitochondrial / Metabolic Drug Hits (Direct AML/APL or 2-Hop Bridge)",
+        "| Compound | ID | Category | AML | APL | 2-Hop AML/APL Bridges | ODE Mechanism |",
+        "| --- | --- | --- | ---: | ---: | --- | --- |",
+    ])
+    for d in res["mito_drug_aml_apl_hits"]:
+        br = ", ".join(d["hop2_aml_apl_bridges"]) or "-"
+        lines.append(
+            f"| {d['name']} | `{d['id']}` | {d['category']} | {d['aml_edges']} | {d['apl_edges']} | {br} | {d['ode_mechanism']} |"
+        )
+
+    lines.extend([
+        "",
+        "## 4. Other Leukemia / Whole-Map Mito Genes (`0` direct AML/APL edges yet)",
+    ])
+    for g in res["mito_gene_other_leuk_or_map"]:
+        mods = ", ".join(g["incoming_modulators"][:3]) or "-"
+        lines.append(f"- **{g['symbol']}** (`{g['id']}`): other_leuk={g['other_leuk_edges']}, whole_map_modulators={g['incoming_modulators_count']} [{mods}] — {g['ode_twin_axis']}")
+
+    gaps = ", ".join(f"{g['symbol']} (`{g['id']}`)" for g in res["twin_zero_edge_gaps"])
+    lines.extend([
+        "",
+        f"## 5. AML ODE Twin Coverage Gaps ({len(res['twin_zero_edge_gaps'])} unmapped nodes in AML/APL)",
+        gaps,
+    ])
+    return "\n".join(lines) + "\n"
+
+
 def run_self_tests() -> int:
     synth = [
         {"subject": "CHEMBL:CHEMBL25", "predicate": "biolink:treats_or_applied_or_studied_to_treat", "object": "MONDO:0005575", "object_name": "colorectal cancer"},
@@ -247,6 +596,21 @@ def run_self_tests() -> int:
     md = render_markdown(res)
     assert "Aspirin" in md and "colorectal cancer" in md and "renal cell carcinoma" in md
     assert "## Leukemia Landscape" in md and "imatinib" in md
+
+    synth_aml = synth + [
+        {"subject": "UNIPROT:P48735", "subject_name": "IDH2", "predicate": "biolink:associated_with", "object": "MONDO:0018874", "object_name": "acute myeloid leukemia"},
+        {"subject": "UNIPROT:P42345", "subject_name": "MTOR", "predicate": "biolink:associated_with", "object": "MONDO:0018874", "object_name": "acute myeloid leukemia"},
+        {"subject": "CHEMBL:CHEMBL1431", "subject_name": "metformin", "predicate": "biolink:affects", "object": "UNIPROT:P42345", "object_name": "MTOR"},
+        {"subject": "CHEMBL:CHEMBL38", "subject_name": "tretinoin", "predicate": "biolink:treats_or_applied_or_studied_to_treat", "object": "MONDO:0012883", "object_name": "acute promyelocytic leukemia"},
+        {"subject": "CHEMBL:CHEMBL3137309", "subject_name": "venetoclax", "predicate": "biolink:treats_or_applied_or_studied_to_treat", "object": "MONDO:0018874", "object_name": "acute myeloid leukemia"},
+    ]
+    mres = mine_leukemia_subgraph(synth_aml, data_dir=None)
+    assert mres["aml_edges"] == 3 and mres["apl_edges"] == 1
+    assert any(g["symbol"] == "IDH2" for g in mres["mito_gene_aml_apl_hits"])
+    assert any(d["name"] == "metformin" and d["hop2_aml_apl_bridges"] for d in mres["mito_drug_aml_apl_hits"])
+    assert any(f["id"] == "CHEMBL:CHEMBL38" for f in mres["rp_related_family_hits"])
+    mmd = render_leukemia_markdown(mres)
+    assert "# Leukemia Subgraph Mining" in mmd and "IDH2" in mmd and "metformin" in mmd
     print("ALL SELF-TESTS PASSED")
     return 0
 
@@ -255,6 +619,8 @@ def main() -> int:
     p = argparse.ArgumentParser(description="Map Ray Peat compounds against pequalnp.com edges.json")
     p.add_argument("--edges", default=None, help="Path to local edges.json")
     p.add_argument("--fetch", action="store_true", help="Fetch live edges.json from data.pequalnp.com")
+    p.add_argument("--leukemia-mine", action="store_true", help="Mine AML/APL & leukemia against Ray Peat & mito/glutamine targets")
+    p.add_argument("--data-dir", default=DEFAULT_DATA_DIR, help="Path to rare-diseases/data directory for release.*.jsonl labels")
     p.add_argument("--out-md", default=None, help="Write markdown report to file")
     p.add_argument("--out-json", default=None, help="Write JSON summary to file")
     p.add_argument("--self-test", action="store_true", help="Run offline unit self-tests")
@@ -277,8 +643,12 @@ def main() -> int:
         return 1
 
     edges = edges_data.get("edges", []) if isinstance(edges_data, dict) else edges_data
-    res = analyze_edges(edges)
-    md = render_markdown(res)
+    if args.leukemia_mine:
+        res = mine_leukemia_subgraph(edges, data_dir=args.data_dir)
+        md = render_leukemia_markdown(res)
+    else:
+        res = analyze_edges(edges)
+        md = render_markdown(res)
     print(md)
     if args.out_md:
         with open(args.out_md, "w", encoding="utf-8") as f:

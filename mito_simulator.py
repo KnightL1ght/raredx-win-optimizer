@@ -312,6 +312,18 @@ AML_PROFILES: dict[str, dict] = {
         "succ_export_cap": 1.20,
         "bcl2_sens": 0.86,
     },
+    "aml_idh2_mut": {
+        "label": "AML (IDH2-mut 2-HG)",
+        "oxphos_cap": 0.78,
+        "pdh_rate": 0.42,
+        "gln_in": 1.05,
+        "glyc_in": 0.28,
+        "atp5if1": 0.14,
+        "cii_rev_cap": 0.35,
+        "succ_export_cap": 0.75,
+        "bcl2_sens": 0.94,
+        "idh2_2hg_sink": 0.55,
+    },
 }
 
 AML_PERTURBATIONS: dict[str, dict] = {
@@ -321,6 +333,8 @@ AML_PERTURBATIONS: dict[str, dict] = {
     "ven_plus_2dg": {"label": "Ven + 2-DG (Glyci)", "ven": 1.0, "cb839": 0.0, "twodg": 1.0, "rp_boost": 0.0},
     "ven_plus_cb839_2dg": {"label": "Ven + CB-839 + 2-DG", "ven": 1.0, "cb839": 1.0, "twodg": 1.0, "rp_boost": 0.0},
     "ven_plus_ray_peat_core": {"label": "Ven + Ray Peat Core", "ven": 1.0, "cb839": 0.0, "twodg": 0.0, "rp_boost": 1.0},
+    "ven_plus_metformin": {"label": "Ven + Metformin (CI/mTOR)", "ven": 1.0, "cb839": 0.0, "twodg": 0.0, "rp_boost": 0.0, "met": 1.0, "resv": 0.0},
+    "ven_plus_resveratrol": {"label": "Ven + Resveratrol (CV-Rev)", "ven": 1.0, "cb839": 0.0, "twodg": 0.0, "rp_boost": 0.0, "met": 0.0, "resv": 1.0},
 }
 
 
@@ -335,12 +349,16 @@ def simulate_aml_ode(
     prof = AML_PROFILES[profile_key]
     pert = AML_PERTURBATIONS[perturb_key]
 
-    etc_mult = 1.0 - pert["ven"] * (0.82 * prof["bcl2_sens"])
-    gln_mult = 1.0 - 0.96 * pert["cb839"]
-    glyc_mult = (1.0 - 0.90 * pert["twodg"]) * (1.0 - 0.25 * pert["rp_boost"])
-    pdh_mult = 1.0 + 0.45 * pert["rp_boost"]
+    met = pert.get("met", 0.0)
+    resv = pert.get("resv", 0.0)
+    idh2_sink = prof.get("idh2_2hg_sink", 0.0)
+
+    etc_mult = (1.0 - pert["ven"] * (0.82 * prof["bcl2_sens"])) * (1.0 - 0.32 * met)
+    gln_mult = (1.0 - 0.96 * pert["cb839"]) * (1.0 - 0.28 * met)
+    glyc_mult = (1.0 - 0.90 * pert["twodg"]) * (1.0 - 0.25 * pert["rp_boost"]) * (1.0 - 0.22 * met) * (1.0 - 0.35 * resv)
+    pdh_mult = (1.0 + 0.45 * pert["rp_boost"]) * (1.0 + 0.18 * resv)
     etc_bypass = 0.34 * pert["rp_boost"]
-    atp5if1_eff = min(0.95, prof["atp5if1"] + 0.18 * pert["rp_boost"])
+    atp5if1_eff = min(0.95, prof["atp5if1"] + 0.18 * pert["rp_boost"] + 0.42 * resv)
     if1_gate = max(0.05, 1.0 - atp5if1_eff)
 
     def fluxes(s: tuple[float, ...]) -> tuple[tuple[float, ...], dict]:
@@ -380,7 +398,8 @@ def simulate_aml_ode(
             j_ant_import = 1.85 * (max(0.0, atp_c - 0.55) / (atp_c + 0.55)) * max(0.0, 134.0 - min(134.0, dpsi)) / 24.0
 
         gln_supply = prof["gln_in"] * gln_mult
-        d_akg = gln_supply + 0.25 * j_pdh * min(1.0, j_etc_cap) - j_sucl - 0.25 * akg
+        j_2hg = idh2_sink * (akg / (akg + 0.30))
+        d_akg = gln_supply + 0.25 * j_pdh * min(1.0, j_etc_cap) - j_sucl - j_2hg - 0.25 * akg
         d_succ = j_sucl + j_cii_rev - j_sdh_fwd - j_succ_efflux - 0.15 * succ
         d_fum = j_sdh_fwd + 0.50 * gln_supply * hypoxia_drive - j_cii_rev - 0.35 * fum
         d_nad = 1.40 * j_etc + 1.35 * j_cii_rev + 0.40 * gln_supply * hypoxia_drive - 0.85 * j_sucl - 0.55 * j_pdh - 0.25 * nad
@@ -457,7 +476,7 @@ def simulate_aml_ode(
 
 
 def run_aml_panel() -> dict:
-    """Run full 4x6 AML/HSC vs perturbation 3-compartment RK4 matrix and measure runtime."""
+    """Run full 5x8 AML/HSC vs perturbation 3-compartment RK4 matrix and measure runtime."""
     t0 = time.perf_counter()
     rows = []
     for pkey in AML_PROFILES:
@@ -505,8 +524,22 @@ def run_self_tests() -> int:
     assert hyb_ven["sdh_mode"] == "reverse_fumarate_red" and hyb_ven["nad_regen_cii"] > 0.1
     assert hyb_dual["dpsi_mv"] < 115.0 and hyb_dual["apoptosis_risk"] == "HIGH"
 
+    idh2_ven = simulate_aml_ode("aml_idh2_mut", "venetoclax")
+    assert idh2_ven["sucl_mslp_atp"] < gln_ven["sucl_mslp_atp"]
+    assert idh2_ven["dpsi_mv"] < gln_ven["dpsi_mv"]
+
+    gln_resv = simulate_aml_ode("aml_gln_mslp", "ven_plus_resveratrol")
+    hsc_resv = simulate_aml_ode("normal_hsc", "ven_plus_resveratrol")
+    assert gln_resv["dpsi_mv"] < gln_ven["dpsi_mv"]
+    assert hsc_resv["cv_mode"] == "forward_synth" and hsc_resv["apoptosis_risk"] == "LOW"
+
+    hyb_met = simulate_aml_ode("aml_hybrid_hypoxic", "ven_plus_metformin")
+    hsc_met = simulate_aml_ode("normal_hsc", "ven_plus_metformin")
+    assert hyb_met["ocr"] < hyb_ven["ocr"] and hyb_met["dpsi_mv"] < hyb_ven["dpsi_mv"]
+    assert hsc_met["apoptosis_risk"] == "LOW"
+
     panel = run_aml_panel()
-    assert len(panel["rows"]) == 24 and panel["total_runtime_ms"] < 500.0
+    assert len(panel["rows"]) == 40 and panel["total_runtime_ms"] < 1000.0
     print("ALL SELF-TESTS PASSED")
     return 0
 
